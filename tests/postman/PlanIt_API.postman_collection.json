@@ -1,0 +1,525 @@
+{
+  "info": {
+    "name": "PlanIt API",
+    "description": "Complete API test collection for PlanIt backend. Run in order: Auth → Events → Guests → RSVP → Checklist → Expenses → AI",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl",  "value": "http://localhost:5000/api" },
+    { "key": "token",    "value": "" },
+    { "key": "eventId",  "value": "" },
+    { "key": "guestId",  "value": "" },
+    { "key": "taskId",   "value": "" },
+    { "key": "expenseId","value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Register",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "pm.test('Returns token', () => { const b = pm.response.json(); pm.expect(b.token).to.be.a('string'); pm.collectionVariables.set('token', b.token); });",
+              "pm.test('Returns user', () => pm.expect(pm.response.json().user.email).to.exist);"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/auth/register",
+            "body": { "mode": "raw", "raw": "{\"name\":\"Test User\",\"email\":\"test_{{$timestamp}}@planit.com\",\"password\":\"Password123\"}" }
+          }
+        },
+        {
+          "name": "Login",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns JWT token', () => { pm.expect(pm.response.json().token).to.be.a('string'); pm.collectionVariables.set('token', pm.response.json().token); });",
+              "pm.test('User object present', () => pm.expect(pm.response.json().user).to.have.property('email'));"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/auth/login",
+            "body": { "mode": "raw", "raw": "{\"email\":\"test@planit.com\",\"password\":\"Password123\"}" }
+          }
+        },
+        {
+          "name": "Get Me",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns user data', () => pm.expect(pm.response.json().user).to.have.property('name'));"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "Login - Wrong Password",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 401', () => pm.response.to.have.status(401));",
+              "pm.test('Error message returned', () => pm.expect(pm.response.json().message).to.exist);"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/auth/login",
+            "body": { "mode": "raw", "raw": "{\"email\":\"test@planit.com\",\"password\":\"wrongpassword\"}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Events",
+      "item": [
+        {
+          "name": "Create Event",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "pm.test('Event created with correct title', () => { const d = pm.response.json().data; pm.expect(d.title).to.eql('Wedding Test'); pm.collectionVariables.set('eventId', d._id); });",
+              "pm.test('Event has correct type', () => pm.expect(pm.response.json().data.type).to.eql('wedding'));",
+              "pm.test('Budget saved correctly', () => pm.expect(pm.response.json().data.budget).to.eql(15000));"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/events",
+            "body": { "mode": "raw", "raw": "{\"title\":\"Wedding Test\",\"type\":\"wedding\",\"date\":\"2026-12-25\",\"location\":\"Grand Ballroom\",\"budget\":15000,\"guestCount\":120}" }
+          }
+        },
+        {
+          "name": "Get All Events",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns array', () => pm.expect(pm.response.json().data).to.be.an('array'));",
+              "pm.test('Events have required fields', () => { const e = pm.response.json().data[0]; pm.expect(e).to.have.all.keys('_id','title','type','date','budget'); });"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/events"
+          }
+        },
+        {
+          "name": "Get Event By ID",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Correct event returned', () => pm.expect(pm.response.json().data._id).to.eql(pm.collectionVariables.get('eventId')));"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/events/{{eventId}}"
+          }
+        },
+        {
+          "name": "Get Event Stats",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Stats include guests, checklist, budget', () => { const d = pm.response.json().data; pm.expect(d).to.have.all.keys('guests','checklist','budget'); });",
+              "pm.test('Guest stats have correct shape', () => { const g = pm.response.json().data.guests; pm.expect(g).to.have.all.keys('total','accepted','rejected','pending'); });",
+              "pm.test('Checklist has progress', () => pm.expect(pm.response.json().data.checklist.progress).to.be.a('number'));"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/events/{{eventId}}/stats"
+          }
+        },
+        {
+          "name": "Update Event",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Title updated', () => pm.expect(pm.response.json().data.title).to.eql('Updated Wedding'));"
+            ]}
+          }],
+          "request": {
+            "method": "PUT",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/events/{{eventId}}",
+            "body": { "mode": "raw", "raw": "{\"title\":\"Updated Wedding\"}" }
+          }
+        },
+        {
+          "name": "Get Non-Existent Event - 404",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 404', () => pm.response.to.have.status(404));"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/events/000000000000000000000000"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Guests",
+      "item": [
+        {
+          "name": "Add Guest",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "pm.test('Guest created', () => { const g = pm.response.json().data; pm.expect(g.name).to.eql('Alice Johnson'); pm.collectionVariables.set('guestId', g._id); });",
+              "pm.test('Default status is pending', () => pm.expect(pm.response.json().data.status).to.eql('pending'));"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/guests",
+            "body": { "mode": "raw", "raw": "{\"eventId\":\"{{eventId}}\",\"name\":\"Alice Johnson\",\"phone\":\"+96171234567\",\"email\":\"alice@test.com\"}" }
+          }
+        },
+        {
+          "name": "Bulk Add Guests",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "pm.test('Correct count returned', () => pm.expect(pm.response.json().count).to.eql(2));"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/guests/bulk",
+            "body": { "mode": "raw", "raw": "{\"eventId\":\"{{eventId}}\",\"guests\":[{\"name\":\"Bob Smith\",\"phone\":\"+96170987654\"},{\"name\":\"Carol White\",\"email\":\"carol@test.com\"}]}" }
+          }
+        },
+        {
+          "name": "Get Guests for Event",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns array of guests', () => pm.expect(pm.response.json().data).to.be.an('array').with.length.above(0));",
+              "pm.test('Each guest has required fields', () => { const g = pm.response.json().data[0]; pm.expect(g).to.have.all.keys('_id','name','status','eventId'); });"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/guests/{{eventId}}"
+          }
+        },
+        {
+          "name": "Get WhatsApp Link",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('WhatsApp link returned', () => { const d = pm.response.json().data; pm.expect(d.link).to.include('wa.me'); pm.expect(d.message).to.include('invited'); });"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/guests/{{eventId}}/whatsapp/{{guestId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. RSVP (Public)",
+      "item": [
+        {
+          "name": "Get RSVP Info",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Guest and event data returned', () => { const d = pm.response.json().data; pm.expect(d.guest).to.exist; pm.expect(d.event).to.exist; });",
+              "pm.test('Guest name matches', () => pm.expect(pm.response.json().data.guest.name).to.eql('Alice Johnson'));"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/rsvp/{{guestId}}"
+          }
+        },
+        {
+          "name": "Submit RSVP - Accept",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Status updated to accepted', () => pm.expect(pm.response.json().data.status).to.eql('accepted'));"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/rsvp/{{guestId}}",
+            "body": { "mode": "raw", "raw": "{\"status\":\"accepted\"}" }
+          }
+        },
+        {
+          "name": "Submit RSVP - Invalid Status",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 400', () => pm.response.to.have.status(400));",
+              "pm.test('Error message present', () => pm.expect(pm.response.json().message).to.include('Invalid'));"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/rsvp/{{guestId}}",
+            "body": { "mode": "raw", "raw": "{\"status\":\"maybe\"}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Checklist",
+      "item": [
+        {
+          "name": "Get Checklist (AI-generated on event create)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns tasks array', () => pm.expect(pm.response.json().data).to.be.an('array'));",
+              "pm.test('Tasks have correct shape', () => { if(pm.response.json().data.length > 0){ const t = pm.response.json().data[0]; pm.expect(t).to.have.all.keys('_id','task','status','eventId'); } });"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/checklist/{{eventId}}"
+          }
+        },
+        {
+          "name": "Add Custom Task",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "pm.test('Task created', () => { const t = pm.response.json().data; pm.expect(t.task).to.eql('Custom test task'); pm.expect(t.status).to.eql('pending'); pm.collectionVariables.set('taskId', t._id); });"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/checklist",
+            "body": { "mode": "raw", "raw": "{\"eventId\":\"{{eventId}}\",\"task\":\"Custom test task\"}" }
+          }
+        },
+        {
+          "name": "Update Task to Done",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Status updated to done', () => pm.expect(pm.response.json().data.status).to.eql('done'));"
+            ]}
+          }],
+          "request": {
+            "method": "PUT",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/checklist/{{taskId}}",
+            "body": { "mode": "raw", "raw": "{\"status\":\"done\"}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Expenses",
+      "item": [
+        {
+          "name": "Add Expense",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "pm.test('Expense created', () => { const e = pm.response.json().data; pm.expect(e.category).to.eql('Catering'); pm.expect(e.amount).to.eql(3500); pm.collectionVariables.set('expenseId', e._id); });"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/expenses",
+            "body": { "mode": "raw", "raw": "{\"eventId\":\"{{eventId}}\",\"category\":\"Catering\",\"amount\":3500,\"note\":\"Full catering package\"}" }
+          }
+        },
+        {
+          "name": "Get Expenses",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns expenses array', () => pm.expect(pm.response.json().data).to.be.an('array').with.length.above(0));",
+              "pm.test('Total returned', () => pm.expect(pm.response.json().total).to.be.a('number').above(0));"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/expenses/{{eventId}}"
+          }
+        },
+        {
+          "name": "Delete Expense",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Success message', () => pm.expect(pm.response.json().success).to.be.true);"
+            ]}
+          }],
+          "request": {
+            "method": "DELETE",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/expenses/{{expenseId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. AI Endpoints",
+      "item": [
+        {
+          "name": "Analyze Event (Full)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Score is a number 0-100', () => { const s = pm.response.json().data.score; pm.expect(s).to.be.a('number').within(0,100); });",
+              "pm.test('Has warnings array', () => pm.expect(pm.response.json().data.warnings).to.be.an('array'));",
+              "pm.test('Has suggestions array', () => pm.expect(pm.response.json().data.suggestions).to.be.an('array'));",
+              "pm.test('Has budgetBreakdown', () => pm.expect(pm.response.json().data.budgetBreakdown).to.be.an('object'));",
+              "pm.test('Has riskLevel', () => pm.expect(['low','medium','high']).to.include(pm.response.json().data.riskLevel));",
+              "pm.test('Source is Gemini', () => pm.expect(pm.response.json().data.source).to.eql('gemini-1.5-flash'));"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/ai/analyze/{{eventId}}"
+          }
+        },
+        {
+          "name": "Budget Suggestions",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has verdict', () => pm.expect(pm.response.json().data.verdict).to.be.a('string'));",
+              "pm.test('Has budgetBreakdown', () => pm.expect(pm.response.json().data.budgetBreakdown).to.be.an('object'));",
+              "pm.test('Has tips array', () => pm.expect(pm.response.json().data.tips).to.be.an('array').with.length.above(0));",
+              "pm.test('Budget breakdown sums to input', () => { const bd = pm.response.json().data.budgetBreakdown; const total = Object.values(bd).reduce((a,b)=>a+b,0); pm.expect(total).to.be.closeTo(2000,100); });"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/ai/budget-suggestions",
+            "body": { "mode": "raw", "raw": "{\"budget\":2000,\"guestCount\":50,\"type\":\"party\"}" }
+          }
+        },
+        {
+          "name": "AI Chat",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has answer string', () => { const a = pm.response.json().data.answer; pm.expect(a).to.be.a('string').with.length.above(10); });"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/ai/chat",
+            "body": { "mode": "raw", "raw": "{\"eventId\":\"{{eventId}}\",\"question\":\"What should I prioritize this week for this event?\"}" }
+          }
+        },
+        {
+          "name": "AI Checklist Suggestions",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns tasks array', () => pm.expect(pm.response.json().data.tasks).to.be.an('array').with.length.above(0));"
+            ]}
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/ai/checklist-suggestions/{{eventId}}"
+          }
+        },
+        {
+          "name": "Budget Suggestions - Missing Fields",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 400', () => pm.response.to.have.status(400));",
+              "pm.test('Error message present', () => pm.expect(pm.response.json().message).to.include('required'));"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],
+            "url": "{{baseUrl}}/ai/budget-suggestions",
+            "body": { "mode": "raw", "raw": "{\"guestCount\":50}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Cleanup",
+      "item": [
+        {
+          "name": "Delete Test Event",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Event deleted', () => pm.expect(pm.response.json().success).to.be.true);"
+            ]}
+          }],
+          "request": {
+            "method": "DELETE",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}],
+            "url": "{{baseUrl}}/events/{{eventId}}"
+          }
+        }
+      ]
+    }
+  ]
+}
