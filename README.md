@@ -1,118 +1,83 @@
 # PlanIt Backend API
 
-Node.js + Express + MongoDB REST API for PlanIt Event Planning Platform.
+REST API for **PlanIt**, an AI-powered event planning platform. Built with Node.js, Express and MongoDB (Mongoose), written in JavaScript.
 
-## Quick Start
+## Features
 
-### 1. Install dependencies
+- **Authentication:** email and password registration with a 6-digit email verification code, JWT login, Google OAuth 2.0 (server-side ID token verification), forgot and reset password, change password, profile update.
+- **Events:** create, update and delete events with an auto-generated checklist, plus live statistics. Every query is scoped to the logged-in user (ownership-based authorization).
+- **Guests and RSVP:** single and bulk guest add, CSV import, WhatsApp invite links, a public RSVP page, QR code generation and QR check-in with live check-in stats.
+- **Planning tools:** checklist, expenses, guest groups, seating tables with auto-assign, timeline with reordering, notifications, image uploads.
+- **AI features (via OpenRouter):** event analysis with risk detection, budget suggestions, checklist suggestions and an event-aware chat assistant.
+- **Subscriptions:** monthly, yearly and lifetime premium plans with cancel-at-period-end, automatic expiry and confirmation emails. Payments are simulated (see Known limitations).
+
+## Tech Stack
+
+Node.js, Express 4, MongoDB with Mongoose 8, JWT, bcryptjs, google-auth-library, Multer, csv-parser, Nodemailer, Jest and Supertest, Postman.
+
+## Getting Started
+
 ```bash
 npm install
+cp .env.example .env     # then fill in your values
+npm run dev              # development with auto-reload
+npm start                # production
 ```
 
-### 2. Set up environment
-```bash
-cp .env.example .env
-# Edit .env — set MONGO_URI and JWT_SECRET
-```
-
-### 3. Start MongoDB
-Make sure MongoDB is running locally:
-```bash
-mongod
-```
-Or use MongoDB Atlas — paste your connection string in MONGO_URI.
-
-### 4. Start the server
-```bash
-# Development (auto-reload)
-npm run dev
-
-# Production
-npm start
-```
-
-API will be available at: **http://localhost:5000**
-
----
-
-## API Endpoints
-
-### Auth
-| Method | Route | Description |
-|--------|-------|-------------|
-| POST | /api/auth/register | Register new user |
-| POST | /api/auth/login | Login |
-| GET | /api/auth/me | Get current user (auth required) |
-
-### Events
-| Method | Route | Description |
-|--------|-------|-------------|
-| POST | /api/events | Create event (auto-generates checklist) |
-| GET | /api/events | Get all user events |
-| GET | /api/events/:id | Get single event |
-| PUT | /api/events/:id | Update event |
-| DELETE | /api/events/:id | Delete event + cascade |
-| GET | /api/events/:id/stats | Get live stats |
-
-### Guests
-| Method | Route | Description |
-|--------|-------|-------------|
-| POST | /api/guests | Add single guest |
-| POST | /api/guests/bulk | Bulk add guests |
-| POST | /api/guests/import-csv | Import from CSV file |
-| GET | /api/guests/:eventId | Get guests for event |
-| DELETE | /api/guests/:id | Delete guest |
-| GET | /api/guests/:eventId/whatsapp/:guestId | Get WhatsApp invite link |
-
-### RSVP (Public — no auth needed)
-| Method | Route | Description |
-|--------|-------|-------------|
-| GET | /api/rsvp/:guestId | Get invitation info |
-| POST | /api/rsvp/:guestId | Submit RSVP response |
-
-### Checklist
-| Method | Route | Description |
-|--------|-------|-------------|
-| POST | /api/checklist | Add task |
-| GET | /api/checklist/:eventId | Get checklist |
-| PUT | /api/checklist/:id | Update task status |
-| DELETE | /api/checklist/:id | Delete task |
-
-### Expenses
-| Method | Route | Description |
-|--------|-------|-------------|
-| POST | /api/expenses | Add expense |
-| GET | /api/expenses/:eventId | Get expenses |
-| DELETE | /api/expenses/:id | Delete expense |
-
-### AI Analysis
-| Method | Route | Description |
-|--------|-------|-------------|
-| POST | /api/ai/analyze | Analyze by eventId or raw input |
-| GET | /api/ai/analyze/:eventId | Analyze specific event |
-
----
-
-## CSV Import Format
-
-Supported column names (case-insensitive):
-- Name / name / Full Name
-- Phone / phone / Phone 1 - Value / Mobile
-- Email / email / E-mail
-
-Example CSV:
-```csv
-Name,Phone,Email
-Alice Johnson,+1234567890,alice@email.com
-Bob Smith,+0987654321,bob@email.com
-```
+The API runs on `http://localhost:5000`. For a quick demo without installing MongoDB, set `USE_IN_MEMORY_DB=true` and `SEED_DB=true` in `.env`.
 
 ## Environment Variables
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| PORT | Server port | 5000 |
-| MONGO_URI | MongoDB connection string | mongodb://localhost:27017/planit |
-| JWT_SECRET | Secret for JWT signing | (required) |
-| JWT_EXPIRE | Token expiry | 7d |
-| FRONTEND_URL | Frontend URL for CORS | http://localhost:5173 |
+| Variable | Description |
+|---|---|
+| `PORT` | Server port (default 5000) |
+| `NODE_ENV` | `development` or `production` |
+| `MONGO_URI` | MongoDB connection string |
+| `USE_IN_MEMORY_DB`, `SEED_DB` | Run with an in-memory database and sample data |
+| `JWT_SECRET`, `JWT_EXPIRE` | JWT signing secret and expiry (default 7d) |
+| `FRONTEND_URL`, `BACKEND_URL` | Used for CORS and links in emails |
+| `OPENROUTER_API_KEY` | API key for the AI features |
+| `OPENROUTER_MODEL` | Model to use (default `openrouter/auto`) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth login |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Email sending |
+
+## API Overview
+
+Base path: `/api`. Protected routes expect `Authorization: Bearer <token>`.
+
+| Area | Routes |
+|---|---|
+| Auth | `POST /auth/send-verify-code`, `/register`, `/login`, `/forgot-password`, `/reset-password`; `GET /auth/me`, `/auth/google`, `/auth/google/callback`; `PUT /auth/change-password`, `/profile` |
+| Events | CRUD on `/events`, `GET /events/:id/stats` |
+| Guests | `POST /guests`, `/guests/bulk`, `/guests/import-csv`; `GET /guests/:eventId`, `/guests/:eventId/whatsapp/:guestId`; `DELETE /guests/:id` |
+| RSVP | Public: `GET` and `POST /rsvp/:guestId`. Protected: `POST /rsvp/checkin/:guestId`, `/rsvp/checkin-token/:token`; `GET /rsvp/qr/:guestId`, `/rsvp/event/:eventId/checkin-stats` |
+| Checklist, Expenses | CRUD on `/checklist`, `/expenses` |
+| Groups, Seating, Timeline | CRUD on `/groups`, `/seating` (plus `auto-assign` and `reset`), `/timeline` (plus reorder) |
+| Notifications | `GET /notifications`, `PUT /notifications/read-all`, `/:id/read`, `DELETE /:id` |
+| Uploads | `POST /uploads/event-image`, `/uploads/profile-image` |
+| AI | `GET /ai/cached/:eventId` (free), `GET /ai/analyze/:eventId` (uses a credit), `POST /ai/analyze`, `/ai/budget-suggestions`, `/ai/chat`; `GET /ai/checklist-suggestions/:eventId` |
+| Billing | `POST /billing/checkout`, `/billing/cancel`; `GET /billing/status` |
+
+A Postman collection is in `tests/postman/`.
+
+## How the AI Works
+
+- AI calls go through **OpenRouter**, so the model can be changed with `OPENROUTER_MODEL` without code changes.
+- Each prompt includes the event's real data (guests, checklist, expenses) and a **location-aware context**, so budgets and prices reflect the event's country instead of defaulting to US prices.
+- Prompts request strict JSON, and the response is cleaned and parsed before it is returned.
+- **Credits:** free users have a limited number of AI credits (15 by default), premium users are unlimited. The limit is checked before the AI call and the credit is deducted only after a successful response. The last analysis is cached on the event, so reading it again is free.
+
+## Testing
+
+```bash
+npm test            # all tests
+npm run test:unit   # unit tests (CSV and phone utilities)
+npm run test:int    # integration tests (auth, events, guests, AI) with Supertest
+```
+
+## Known Limitations and Roadmap
+
+- **Payments are simulated.** The checkout flow validates test card digits but does not charge anything. Next step: Stripe Checkout with a webhook that confirms payment before upgrading a user.
+- **Credit deduction is not atomic.** Two simultaneous AI requests can pass the same check. Planned fix: a single conditional atomic update.
+- **AI calls have no timeout, retry or output schema validation.** Planned: timeouts, retries with backoff and JSON schema validation.
+- **No rate limiting or security headers yet.** Planned: `express-rate-limit` and `helmet`.
