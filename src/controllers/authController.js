@@ -213,10 +213,18 @@ exports.forgotPassword = async (req, res) => {
     const { email } = req.body;
     if (!email) return res.status(400).json({ success: false, message: 'Please provide an email address' });
     const user = await User.findOne({ email });
-    if (!user) return res.status(404).json({ success: false, message: 'No account found with that email' });
-    const resetToken = jwt.sign({ id: user._id, purpose: 'reset' }, process.env.JWT_SECRET, { expiresIn: '1h' });
-    const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/reset-password?token=${resetToken}`;
-    res.json({ success: true, message: 'Reset link generated.', resetUrl, resetToken });
+    const response = {
+      success: true,
+      message: 'If an account exists for that email, a reset link has been sent.',
+    };
+    if (user) {
+      const resetToken = jwt.sign({ id: user._id, purpose: 'reset' }, process.env.JWT_SECRET, { expiresIn: '1h' });
+      if (process.env.NODE_ENV !== 'production') {
+        response.resetToken = resetToken;
+        response.resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/reset-password?token=${resetToken}`;
+      }
+    }
+    res.json(response);
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
